@@ -9,9 +9,11 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-electron
 dist-ssr
 *.local
 .vite-cache
+data
 
 # Editor directories and files
 .vscode/*
