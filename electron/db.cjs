@@ -13,17 +13,8 @@ let initialized = false
 function getDb() {
   if (db) return db
 
-  // 用 app.getPath 获取应用数据目录（Electron 标准做法）
-  // 如果无法获取（如模块加载时 app 还没 ready），回退到 APPDATA
-  let userDataPath
-  try {
-    const { app } = require('electron')
-    userDataPath = app.getPath('userData')
-  } catch {
-    userDataPath = process.env.APPDATA
-      ? path.join(process.env.APPDATA, 'heiima-jiizhang')
-      : path.join(__dirname, '../data')
-  }
+  // 数据库文件存放在项目 data 目录，避免沙箱拦截 AppData
+  let userDataPath = path.join(__dirname, '../data')
 
   if (!fs.existsSync(userDataPath)) {
     fs.mkdirSync(userDataPath, { recursive: true })
@@ -44,7 +35,8 @@ function getDb() {
     }
   } catch (err) {
     console.error('[DB] 打开数据库失败:', err.message)
-    return null
+    // 抛出一个带标记的错误对象，调用方可以判断是 DB 故障
+    throw Object.assign(new Error('数据库初始化失败: ' + err.message), { isDbError: true })
   }
 
   return db
@@ -119,7 +111,6 @@ function insertDefaultCategories() {
 
 function addBill(bill) {
   const d = getDb()
-  if (!d) return { changes: 0 }
   const stmt = d.prepare(
     'INSERT INTO bills (type, amount, category, note, date, createdAt) VALUES (?, ?, ?, ?, ?, ?)'
   )
@@ -128,7 +119,6 @@ function addBill(bill) {
 
 function updateBill(id, bill) {
   const d = getDb()
-  if (!d) return { changes: 0 }
   const stmt = d.prepare(
     'UPDATE bills SET type=?, amount=?, category=?, note=?, date=? WHERE id=?'
   )
@@ -137,13 +127,11 @@ function updateBill(id, bill) {
 
 function deleteBill(id) {
   const d = getDb()
-  if (!d) return { changes: 0 }
   return d.prepare('DELETE FROM bills WHERE id=?').run(id)
 }
 
 function getBills(options = {}) {
   const d = getDb()
-  if (!d) return []
   const { type = 'all', category = '', month = '', page = 1, pageSize = 50 } = options
   let sql = 'SELECT * FROM bills WHERE 1=1'
   const params = []
@@ -157,7 +145,6 @@ function getBills(options = {}) {
 
 function getCount(options = {}) {
   const d = getDb()
-  if (!d) return 0
   let sql = 'SELECT COUNT(*) as total FROM bills WHERE 1=1'
   const params = []
   if (options.type !== 'all') { sql += ' AND type = ?'; params.push(options.type) }
@@ -168,7 +155,6 @@ function getCount(options = {}) {
 
 function getMonthSummary(month) {
   const d = getDb()
-  if (!d) return { incomeTotal: 0, expenseTotal: 0, totalCount: 0 }
   const result = d.prepare(`
     SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END), 0) as incomeTotal,
            COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END), 0) as expenseTotal,
@@ -180,7 +166,6 @@ function getMonthSummary(month) {
 
 function getCategoryRanking(month, limit = 5) {
   const d = getDb()
-  if (!d) return []
   return d.prepare(`
     SELECT category, SUM(amount) as total FROM bills
     WHERE type='expense' AND strftime('%Y-%m', date) = ?
@@ -190,7 +175,6 @@ function getCategoryRanking(month, limit = 5) {
 
 function getDailyData(month) {
   const d = getDb()
-  if (!d) return []
   return d.prepare(`
     SELECT date,
            SUM(CASE WHEN type='income' THEN amount ELSE 0 END) as income,
@@ -202,14 +186,12 @@ function getDailyData(month) {
 
 function getAllCategories(type = '') {
   const d = getDb()
-  if (!d) return []
   if (type) return d.prepare('SELECT * FROM categories WHERE type=? ORDER BY sortOrder ASC').all(type)
   return d.prepare('SELECT * FROM categories ORDER BY sortOrder ASC').all()
 }
 
 function addCategory(cat) {
   const d = getDb()
-  if (!d) return { changes: 0 }
   return d.prepare(
     'INSERT INTO categories (type, name, icon, color, isDefault, sortOrder) VALUES (?, ?, ?, ?, 0, ?)'
   ).run(cat.type, cat.name, cat.icon, cat.color, cat.sortOrder || 99)
@@ -217,8 +199,25 @@ function addCategory(cat) {
 
 function deleteCategory(id) {
   const d = getDb()
-  if (!d) return { changes: 0 }
   return d.prepare('DELETE FROM categories WHERE id=? AND isDefault=0').run(id)
+}
+
+function clearAllData() {
+  try {
+    const d = getDb()
+    // 删除所有数据但保留表结构
+    d.prepare('DELETE FROM bills').run()
+    d.prepare('DELETE FROM categories').run()
+    // 重置自增序列
+    d.exec("DELETE FROM sqlite_sequence WHERE name='bills'")
+    d.exec("DELETE FROM sqlite_sequence WHERE name='categories'")
+    // 重新插入默认分类
+    insertDefaultCategories()
+    return true
+  } catch (err) {
+    console.error('[DB] 清除数据失败:', err)
+    return false
+  }
 }
 
 module.exports = {
@@ -226,4 +225,5 @@ module.exports = {
   getBills, getCount,
   getMonthSummary, getCategoryRanking, getDailyData,
   getAllCategories, addCategory, deleteCategory,
+  clearAllData,
 }

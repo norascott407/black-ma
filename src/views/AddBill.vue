@@ -6,9 +6,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useBillStore } from '@/stores/bill'
+import { useModalStore } from '@/stores/modal'
 
 const router = useRouter()
 const store = useBillStore()
+const modal = useModalStore()
 
 // 表单状态
 const billType = ref('expense')  // expense=支出, income=收入
@@ -34,13 +36,24 @@ const isFormValid = computed(() => {
   return amount.value && parseFloat(amount.value) > 0 && category.value
 })
 
+// 金额输入处理 - 只允许数字和小数点
+function onAmountInput(e) {
+  let val = e.target.value
+  val = val.replace(/[^0-9.]/g, '')
+  const parts = val.split('.')
+  if (parts.length > 2) {
+    val = parts[0] + '.' + parts.slice(1).join('')
+  }
+  amount.value = val
+}
+
 // 分类选择
 function selectCat(cat) {
   category.value = cat.name
 }
 
 // 提交账单
-function handleSubmit() {
+async function handleSubmit() {
   if (!isFormValid.value) return
 
   const bill = {
@@ -51,13 +64,17 @@ function handleSubmit() {
     date: date.value,
   }
 
-  store.addBill(bill)
-  // 清空表单
-  amount.value = ''
-  category.value = ''
-  note.value = ''
-  alert('✅ 记账成功！')
-  router.push('/home')
+  try {
+    store.addBill(bill)
+    // 清空表单
+    amount.value = ''
+    category.value = ''
+    note.value = ''
+    await modal.show('✅ 记账成功！')
+    router.push('/home')
+  } catch (err) {
+    modal.show('❌ 记账失败，请检查数据盘空间或权限')
+  }
 }
 
 onMounted(() => {
@@ -91,15 +108,15 @@ onMounted(() => {
         <span class="currency-symbol">¥</span>
         <input
           v-model="amount"
-          type="number"
+          type="text"
           inputmode="decimal"
           placeholder="0.00"
           class="amount-input"
-          autofocus
+          @input="onAmountInput"
         />
       </div>
       <div class="amount-display">
-        <span class="display-label">支出</span>
+        <span class="display-label">{{ billType === 'income' ? '收入' : '支出' }}</span>
         <span class="display-value">¥ {{ displayAmount }}</span>
       </div>
 

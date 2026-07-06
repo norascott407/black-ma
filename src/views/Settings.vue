@@ -3,16 +3,24 @@
  * 设置页面
  */
 import { useBillStore } from '@/stores/bill'
-import { ref } from 'vue'
+import { useModalStore } from '@/stores/modal'
+import { computed } from 'vue'
 
 const store = useBillStore()
+const modal = useModalStore()
 const appName = '黑马记账'
 const appVersion = '1.0.0'
-const totalBills = ref(store.bills.length)
+const totalBills = computed(() => store.bills.length)
 
 // 导出数据
-function exportData() {
-  const data = JSON.stringify(store.bills, null, 2)
+async function exportData() {
+  const data = JSON.stringify({
+    app: appName,
+    version: appVersion,
+    exportDate: new Date().toISOString().slice(0, 10),
+    bills: store.bills,
+    categories: store.categories,
+  }, null, 2)
   const blob = new Blob([data], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -20,13 +28,25 @@ function exportData() {
   a.download = `黑马记账备份_${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   URL.revokeObjectURL(url)
-  alert('✅ 数据已导出！')
+  modal.show('✅ 数据已导出！')
 }
 
 // 清除所有数据
-function clearAll() {
-  if (confirm('⚠️ 确定要清除所有数据吗？此操作不可撤销！')) {
-    alert('功能开发中...')
+async function clearAll() {
+  const ok = await modal.show('⚠️ 确定要清除所有数据吗？\n此操作不可撤销！', { type: 'confirm' })
+  if (!ok) return
+  try {
+    const result = window.db.clearAllData()
+    if (!result) {
+      throw new Error('清除数据操作失败')
+    }
+    store.resetState()
+    store.loadBills()
+    store.loadCategories()
+    modal.show('✅ 数据已清除！')
+  } catch (err) {
+    console.error('清除数据失败:', err)
+    modal.show('❌ 清除数据失败: ' + (err.message || err))
   }
 }
 </script>

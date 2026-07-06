@@ -3,16 +3,13 @@
  * 账单列表页面
  * 按日期分组展示账单，支持类型筛选
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useBillStore } from '@/stores/bill'
 
 const store = useBillStore()
 
-// 筛选条件
-const filterType = computed({
-  get: () => store._filterType || 'all',
-  set: (val) => { store._filterType = val },
-})
+// 筛选条件（使用本地 ref，避免非响应式 store._filterType）
+const filterType = ref('all')
 
 // 过滤后的账单
 const filteredBills = computed(() => {

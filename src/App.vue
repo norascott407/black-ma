@@ -6,6 +6,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useBillStore } from '@/stores/bill'
+import ModalDialog from '@/components/ModalDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -18,6 +19,7 @@ const navItems = [
   { path: '/list', label: '📋 账单', name: 'BillList' },
   { path: '/stats', label: '📊 统计', name: 'Stats' },
   { path: '/settings', label: '⚙️ 设置', name: 'Settings' },
+  { path: '/snake', label: '🐍 贪吃蛇', name: 'SnakeGame' },
 ]
 
 // 当前激活的导航项
@@ -83,6 +85,7 @@ function navigate(path) {
     <main class="main-content">
       <router-view />
     </main>
+    <ModalDialog />
   </div>
 </template>
 

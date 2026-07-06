@@ -2,7 +2,7 @@
  * Electron 主进程
  * 负责创建窗口、管理应用生命周期、数据库操作
  */
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog } = require('electron')
 const path = require('path')
 const db = require('./db.cjs')
 
@@ -36,17 +36,44 @@ function createWindow() {
 
 // ==================== IPC 数据库处理 ====================
 
-ipcMain.on('db:addBill', (e, bill) => { e.returnValue = db.addBill(bill) })
+function ipcHandler(handler) {
+  return (e, ...args) => {
+    try {
+      e.returnValue = handler(...args)
+    } catch (err) {
+      console.error('[IPC] 处理失败:', err.message)
+      e.returnValue = { isDbError: true, message: err.message }
+    }
+  }
+}
+
+ipcMain.on('db:addBill', ipcHandler(db.addBill))
 ipcMain.on('db:updateBill', (e, id, bill) => { e.returnValue = db.updateBill(id, bill) })
-ipcMain.on('db:deleteBill', (e, id) => { e.returnValue = db.deleteBill(id) })
-ipcMain.on('db:getBills', (e, opts) => { e.returnValue = db.getBills(opts) })
-ipcMain.on('db:getCount', (e, opts) => { e.returnValue = db.getCount(opts) })
-ipcMain.on('db:getMonthSummary', (e, month) => { e.returnValue = db.getMonthSummary(month) })
+ipcMain.on('db:deleteBill', ipcHandler(db.deleteBill))
+ipcMain.on('db:getBills', ipcHandler(db.getBills))
+ipcMain.on('db:getCount', ipcHandler(db.getCount))
+ipcMain.on('db:getMonthSummary', ipcHandler(db.getMonthSummary))
 ipcMain.on('db:getCategoryRanking', (e, month, limit) => { e.returnValue = db.getCategoryRanking(month, limit) })
-ipcMain.on('db:getDailyData', (e, month) => { e.returnValue = db.getDailyData(month) })
-ipcMain.on('db:getAllCategories', (e, type) => { e.returnValue = db.getAllCategories(type) })
-ipcMain.on('db:addCategory', (e, cat) => { e.returnValue = db.addCategory(cat) })
-ipcMain.on('db:deleteCategory', (e, id) => { e.returnValue = db.deleteCategory(id) })
+ipcMain.on('db:getDailyData', ipcHandler(db.getDailyData))
+ipcMain.on('db:getAllCategories', ipcHandler(db.getAllCategories))
+ipcMain.on('db:addCategory', ipcHandler(db.addCategory))
+ipcMain.on('db:deleteCategory', ipcHandler(db.deleteCategory))
+ipcMain.on('db:clearAllData', ipcHandler(() => db.clearAllData()))
+
+// ==================== 原生对话框（替代 alert/confirm） ====================
+ipcMain.handle('dialog:show', (e, text) => {
+  dialog.showMessageBoxSync(mainWindow, { type: 'info', message: text })
+})
+ipcMain.handle('dialog:confirm', (e, text) => {
+  const btn = dialog.showMessageBoxSync(mainWindow, {
+    type: 'question',
+    buttons: ['取消', '确定'],
+    defaultId: 0,
+    cancelId: 0,
+    message: text,
+  })
+  return btn === 1
+})
 
 // ==================== 应用生命周期 ====================
 

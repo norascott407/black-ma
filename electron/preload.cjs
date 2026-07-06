@@ -6,9 +6,13 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('api', {
   getAppDataDir: () => ipcRenderer.invoke('get-app-data-dir'),
+  // 原生对话框（替代 alert/confirm，解决焦点问题）
+  showMsg: (text) => ipcRenderer.invoke('dialog:show', text),
+  confirmMsg: (text) => ipcRenderer.invoke('dialog:confirm', text),
 })
 
 // 暴露数据库操作 API（同步 IPC）
+// 只暴露必要的 CRUD 操作，不暴露 exec/close 等危险方法
 contextBridge.exposeInMainWorld('db', {
   addBill:          (bill)     => ipcRenderer.sendSync('db:addBill', bill),
   updateBill:       (id, bill) => ipcRenderer.sendSync('db:updateBill', id, bill),
@@ -21,4 +25,5 @@ contextBridge.exposeInMainWorld('db', {
   getAllCategories: (type)     => ipcRenderer.sendSync('db:getAllCategories', type),
   addCategory:      (cat)      => ipcRenderer.sendSync('db:addCategory', cat),
   deleteCategory:   (id)       => ipcRenderer.sendSync('db:deleteCategory', id),
+  clearAllData:     ()         => ipcRenderer.sendSync('db:clearAllData'),
 })

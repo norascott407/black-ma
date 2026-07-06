@@ -14,6 +14,7 @@ const pieChartRef = ref(null)
 const lineChartRef = ref(null)
 let pieChart = null
 let lineChart = null
+let handleResize = null
 
 // 当前月份
 const currentMonth = computed(() => store.currentMonth)
@@ -45,22 +46,46 @@ const categoryData = computed(() => {
   return Object.entries(map).map(([name, value]) => ({ name, value }))
 })
 
-// 每日数据（用于折线图）
+// 每日数据（用于折线图）— 使用 store 提供的 getDailyData 而非内存计算
 const dailyData = computed(() => {
-  const income = []
-  const expense = []
-  const dates = []
-  const [year, month] = currentMonth.value.split('-').map(Number)
-  const daysInMonth = new Date(year, month, 0).getDate()
+  try {
+    const data = store.getDailyData(currentMonth.value)
+    const dates = []
+    const income = []
+    const expense = []
+    const [year, month] = currentMonth.value.split('-').map(Number)
+    const daysInMonth = new Date(year, month, 0).getDate()
 
-  for (let d = 1; d <= daysInMonth; d++) {
-    const dateStr = `${currentMonth.value}-${String(d).padStart(2, '0')}`
-    const dayBills = monthSummary.value.filter(b => b.date === dateStr)
-    dates.push(d)
-    income.push(dayBills.filter(b => b.type === 'income').reduce((s, b) => s + b.amount, 0))
-    expense.push(dayBills.filter(b => b.type === 'expense').reduce((s, b) => s + b.amount, 0))
+    // 补全当月所有日期（包括无数据的日期）
+    for (let d = 1; d <= daysInMonth; d++) {
+      dates.push(d)
+    }
+
+    // 将 DB 返回的数据映射到日期数组
+    data.forEach(row => {
+      const day = parseInt(row.date.split('-')[2])
+      income[day - 1] = parseFloat(row.income) || 0
+      expense[day - 1] = parseFloat(row.expense) || 0
+    })
+
+    return { dates, income, expense }
+  } catch {
+    // 降级：如果 DB 查询失败，回退到内存计算
+    const income = []
+    const expense = []
+    const dates = []
+    const [year, month] = currentMonth.value.split('-').map(Number)
+    const daysInMonth = new Date(year, month, 0).getDate()
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${currentMonth.value}-${String(d).padStart(2, '0')}`
+      const dayBills = monthSummary.value.filter(b => b.date === dateStr)
+      dates.push(d)
+      income.push(dayBills.filter(b => b.type === 'income').reduce((s, b) => s + b.amount, 0))
+      expense.push(dayBills.filter(b => b.type === 'expense').reduce((s, b) => s + b.amount, 0))
+    }
+    return { dates, income, expense }
   }
-  return { dates, income, expense }
 })
 
 // 初始化饼图
@@ -97,7 +122,7 @@ function initPieChart() {
 
 // 初始化折线图
 function initLineChart() {
-  if (!lineChartRef) return
+  if (!lineChartRef.value) return
   if (!lineChart) lineChart = echarts.init(lineChartRef.value)
 
   const option = {
@@ -146,15 +171,17 @@ onMounted(() => {
   }, 100)
 
   // 响应式调整
-  window.addEventListener('resize', () => {
+  handleResize = () => {
     pieChart?.resize()
     lineChart?.resize()
-  })
+  }
+  window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
   pieChart?.dispose()
   lineChart?.dispose()
+  window.removeEventListener('resize', handleResize)
 })
 </script>
 

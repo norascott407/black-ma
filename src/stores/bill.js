@@ -26,23 +26,27 @@ export const useBillStore = defineStore('bill', () => {
   const categories = ref([])         // 分类列表
   const currentMonth = ref(new Date().toISOString().slice(0, 7))  // 当前月份 YYYY-MM
   const loading = ref(false)         // 加载状态
+  const dbError = ref(false)         // 数据库是否发生错误
 
   // ==================== 计算属性 ====================
-  // 本月总收入
-  const monthIncome = computed(() => {
-    const summary = dbGetMonthSummary(currentMonth.value)
-    return summary.incomeTotal
+  // 本月收支汇总（一次 DB 查询，两个 computed 复用）
+  const monthSummary = computed(() => {
+    try {
+      return dbGetMonthSummary(currentMonth.value)
+    } catch {
+      return { incomeTotal: 0, expenseTotal: 0, totalCount: 0 }
+    }
   })
+
+  // 本月总收入
+  const monthIncome = computed(() => monthSummary.value.incomeTotal)
 
   // 本月总支出
-  const monthExpense = computed(() => {
-    const summary = dbGetMonthSummary(currentMonth.value)
-    return summary.expenseTotal
-  })
+  const monthExpense = computed(() => monthSummary.value.expenseTotal)
 
   // 今日收支
-  const todayDate = new Date().toISOString().slice(0, 10)
   const todaySummary = computed(() => {
+    const todayDate = new Date().toISOString().slice(0, 10)
     const todayBills = bills.value.filter(b => b.date === todayDate)
     let income = 0
     let expense = 0
@@ -60,8 +64,17 @@ export const useBillStore = defineStore('bill', () => {
    */
   function loadBills(options = {}) {
     loading.value = true
+    dbError.value = false
     try {
-      bills.value = dbGetBills({ ...options, month: currentMonth.value })
+      const result = dbGetBills({ ...options, month: currentMonth.value })
+      if (result && typeof result === 'object' && result.isDbError) {
+        throw new Error(result.message || '数据库错误')
+      }
+      bills.value = Array.isArray(result) ? result : []
+    } catch (err) {
+      console.error('加载账单失败:', err)
+      dbError.value = true
+      bills.value = []
     } finally {
       loading.value = false
     }
@@ -71,31 +84,59 @@ export const useBillStore = defineStore('bill', () => {
    * 加载分类列表
    */
   function loadCategories() {
-    categories.value = dbGetAllCategories()
+    try {
+      const result = dbGetAllCategories()
+      if (result && typeof result === 'object' && result.isDbError) {
+        throw new Error(result.message || '数据库错误')
+      }
+      categories.value = Array.isArray(result) ? result : []
+    } catch (err) {
+      console.error('加载分类失败:', err)
+      dbError.value = true
+      categories.value = []
+    }
   }
 
   /**
    * 添加账单
    */
   function addBill(bill) {
-    dbAddBill(bill)
-    loadBills()  // 重新加载列表
+    try {
+      dbAddBill(bill)
+      loadBills()  // 重新加载列表
+    } catch (err) {
+      console.error('添加账单失败:', err)
+      dbError.value = true
+      throw err
+    }
   }
 
   /**
    * 更新账单
    */
   function updateBill(id, bill) {
-    dbUpdateBill(id, bill)
-    loadBills()
+    try {
+      dbUpdateBill(id, bill)
+      loadBills()
+    } catch (err) {
+      console.error('更新账单失败:', err)
+      dbError.value = true
+      throw err
+    }
   }
 
   /**
    * 删除账单
    */
   function deleteBill(id) {
-    dbDeleteBill(id)
-    loadBills()
+    try {
+      dbDeleteBill(id)
+      loadBills()
+    } catch (err) {
+      console.error('删除账单失败:', err)
+      dbError.value = true
+      throw err
+    }
   }
 
   /**
@@ -136,11 +177,23 @@ export const useBillStore = defineStore('bill', () => {
     })
   }
 
+  /**
+   * 重置所有状态（清除数据后调用）
+   */
+  function resetState() {
+    bills.value = []
+    categories.value = []
+    loading.value = false
+    dbError.value = false
+  }
+
   return {
     bills,
     categories,
     currentMonth,
     loading,
+    dbError,
+    monthSummary,
     monthIncome,
     monthExpense,
     todaySummary,
@@ -153,5 +206,6 @@ export const useBillStore = defineStore('bill', () => {
     getLastMonth,
     getNextMonth,
     formatMoney,
+    resetState,
   }
 })

@@ -40,6 +40,12 @@ const routes = [
     component: () => import('@/views/Settings.vue'),
     meta: { title: '设置' },
   },
+  {
+    path: '/snake',
+    name: 'SnakeGame',
+    component: () => import('@/views/SnakeGame.vue'),
+    meta: { title: '贪吃蛇' },
+  },
 ]
 
 const router = createRouter({
