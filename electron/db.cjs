@@ -13,8 +13,15 @@ let initialized = false
 function getDb() {
   if (db) return db
 
-  // 数据库文件存放在项目 data 目录，避免沙箱拦截 AppData
-  let userDataPath = path.join(__dirname, '../data')
+  // 生产环境用 app.getPath('userData')（打包后指向 %AppData%/heiima-jiizhang）
+  // 开发环境回退到项目 data 目录
+  let userDataPath
+  try {
+    const { app } = require('electron')
+    userDataPath = app.getPath('userData')
+  } catch {
+    userDataPath = path.join(__dirname, '../data')
+  }
 
   if (!fs.existsSync(userDataPath)) {
     fs.mkdirSync(userDataPath, { recursive: true })

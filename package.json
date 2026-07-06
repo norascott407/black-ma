@@ -20,6 +20,11 @@
     "directories": {
       "output": "dist-electron"
     },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
     "win": {
       "target": "nsis",
       "icon": "public/icon.png"

@@ -26,8 +26,9 @@ const currentCategories = computed(() =>
 
 // 金额格式化显示
 const displayAmount = computed(() => {
+  if (!amount.value) return ''
   const num = parseFloat(amount.value)
-  if (isNaN(num)) return '0.00'
+  if (isNaN(num)) return ''
   return num.toFixed(2)
 })
 

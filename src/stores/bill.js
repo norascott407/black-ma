@@ -32,7 +32,11 @@ export const useBillStore = defineStore('bill', () => {
   // 本月收支汇总（一次 DB 查询，两个 computed 复用）
   const monthSummary = computed(() => {
     try {
-      return dbGetMonthSummary(currentMonth.value)
+      const result = dbGetMonthSummary(currentMonth.value)
+      if (result && typeof result === 'object' && result.isDbError) {
+        return { incomeTotal: 0, expenseTotal: 0, totalCount: 0 }
+      }
+      return result
     } catch {
       return { incomeTotal: 0, expenseTotal: 0, totalCount: 0 }
     }
